@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Eclipse Seguro 2026 - Guía Educativa</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --yellow: #eab308;
+            --glass: rgba(15,23,42,0.92);
+            --border: rgba(255,255,255,0.08);
+            --muted: #94a3b8;
+        }
+        body {
+            background: #0f172a;
+            color: #f1f5f9;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            min-height: 100svh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass {
+            background: var(--glass);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+        }
+        header {
+            position: sticky; top: 0; z-index: 1000;
+            padding: 12px 16px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(15,23,42,0.96);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--border);
+        }
+        .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; }
+        .logo span { color: var(--yellow); font-style: italic; text-decoration: underline; text-underline-offset: 3px; }
+        .header-btns { display: flex; gap: 8px; align-items: center; }
+        .icon-btn {
+            width: 36px; height: 36px; border-radius: 50%;
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; color: #f1f5f9; transition: background 0.2s;
+        }
+        .icon-btn:hover { background: rgba(255,255,255,0.12); }
+        #install-btn {
+            display: none; padding: 6px 14px; border-radius: 20px;
+            background: var(--yellow); color: #000;
+            font-weight: 700; font-size: 11px; border: none; cursor: pointer;
+            text-transform: uppercase; letter-spacing: 0.05em;
+        }
+        main {
+            max-width: 640px; margin: 0 auto;
+            padding: 16px; padding-bottom: 48px;
+            display: flex; flex-direction: column; gap: 20px;
+        }
+
+        /* ── COUNTDOWN ── */
+        .countdown-card { border-radius: 24px; padding: 20px; text-align: center; border-bottom: 2px solid rgba(234,179,8,0.2); }
+        .cd-label { font-size: 10px; letter-spacing: 0.3em; color: var(--muted); text-transform: uppercase; font-weight: 700; font-style: italic; margin-bottom: 14px; }
+        .cd-row { display: flex; justify-content: center; gap: 10px; }
+        .cd-unit { background: rgba(255,255,255,0.04); border-radius: 12px; padding: 10px 14px; min-width: 64px; text-align: center; }
+        .cd-unit.secs { color: var(--yellow); }
+        .cd-num { font-family: 'Courier New', monospace; font-size: 26px; font-weight: 700; line-height: 1; }
+        .cd-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 4px; letter-spacing: 0.15em; }
+        .cd-unit.secs .cd-lbl { color: var(--yellow); font-weight: 700; }
+
+        /* ── CAMERA ── */
+        .cam-section { display: flex; flex-direction: column; gap: 12px; }
+        .cam-header { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+        .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+        .icon-y { color: var(--yellow); }
+        #sensor-badge { font-size: 10px; font-family: monospace; color: rgba(234,179,8,0.7); }
+
+        .video-wrapper {
+            position: relative; width: 100%; max-width: 420px; margin: 0 auto;
+            aspect-ratio: 9/16; border-radius: 24px; overflow: hidden;
+            background: #000; box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        @media (min-width: 480px) and (orientation: landscape) {
+            .video-wrapper { aspect-ratio: 16/9; max-width: 100%; }
+        }
+        video { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.3s; }
+
+        .eclipse-filter {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.55);
+            pointer-events: none; opacity: 0; transition: opacity 0.3s;
+        }
+        .eclipse-filter.on { opacity: 1; }
+
+        .hud-rec {
+            position: absolute; top: 12px; left: 12px;
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(0,0,0,0.75); padding: 5px 10px;
+            border-radius: 20px; border: 1px solid rgba(239,68,68,0.4);
+            opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        .hud-rec.on { opacity: 1; }
+        .rec-dot { width: 8px; height: 8px; background: #ef4444; border-radius: 50%; animation: blink 1s infinite; }
+        @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+        .rec-text { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; }
+        .rec-timer-hud { font-size: 9px; font-family: monospace; color: #ef4444; }
+
+        .hud-gps {
+            position: absolute; top: 12px; right: 12px;
+            background: rgba(0,0,0,0.65); padding: 6px 8px;
+            border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);
+            font-size: 9px; font-family: monospace; text-align: right; line-height: 1.6;
+        }
+        .hud-gps .v { color: var(--yellow); }
+
+        .safety-banner {
+            position: absolute; inset-x: 8px; bottom: 10px;
+            background: #dc2626; padding: 10px 12px; border-radius: 14px;
+            border: 1px solid #ef4444; transition: opacity 0.3s, transform 0.3s;
+        }
+        .safety-banner.gone { opacity: 0; pointer-events: none; transform: translateY(8px); }
+        .safety-inner { display: flex; align-items: flex-start; gap: 8px; }
+        .safety-txt { font-size: 10px; line-height: 1.5; flex: 1; }
+        .safety-txt strong { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 2px; }
+        .safety-close {
+            background: rgba(255,255,255,0.2); border: none; color: #fff;
+            width: 22px; height: 22px; border-radius: 50%; font-size: 13px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; align-self: center;
+        }
+
+        .cam-error {
+            position: absolute; inset: 0; background: #0f172a;
+            display: none; flex-direction: column;
+            align-items: center; justify-content: center;
+            gap: 12px; text-align: center; padding: 20px;
+        }
+        .cam-error.on { display: flex; }
+        .cam-error p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+        .retry-btn {
+            padding: 8px 20px; border-radius: 20px;
+            background: var(--yellow); color: #000;
+            font-weight: 700; font-size: 12px; cursor: pointer; border: none;
+        }
+
+        .cam-controls { display: flex; justify-content: center; align-items: center; gap: 28px; }
+        .ctrl-btn {
+            width: 52px; height: 52px; border-radius: 50%;
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; color: #f1f5f9; transition: background 0.2s, transform 0.1s;
+        }
+        .ctrl-btn:hover { background: rgba(255,255,255,0.1); }
+        .ctrl-btn:active { transform: scale(0.9); }
+        .ctrl-btn.on { background: var(--yellow); color: #000; border-color: var(--yellow); }
+
+        .record-btn {
+            width: 72px; height: 72px; border-radius: 50%;
+            background: #ef4444; border: 6px solid #1e293b;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; color: #fff;
+            transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
+        }
+        .record-btn:hover { box-shadow: 0 0 0 6px rgba(239,68,68,0.2); }
+        .record-btn:active { transform: scale(0.92); }
+        .record-btn.on { background: #fff; color: #ef4444; }
+
+        /* ── RECORDINGS PANEL ── */
+        .rec-panel { border-radius: 20px; overflow: hidden; border: 1px solid var(--border); }
+        .rec-panel-header {
+            padding: 14px 16px;
+            background: rgba(255,255,255,0.03);
+            display: flex; justify-content: space-between; align-items: center;
+            cursor: pointer; user-select: none;
+        }
+        .rec-panel-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+        .rec-badge { background: var(--yellow); color: #000; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 10px; }
+        .rec-chevron { transition: transform 0.3s; }
+        .rec-chevron.open { transform: rotate(180deg); }
+        .rec-list { max-height: 0; overflow: hidden; transition: max-height 0.4s ease; }
+        .rec-list.open { max-height: 800px; }
+        .rec-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+        .rec-thumb {
+            width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
+            background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .rec-info { flex: 1; min-width: 0; }
+        .rec-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rec-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+        .rec-actions { display: flex; gap: 6px; }
+        .rec-act {
+            width: 32px; height: 32px; border-radius: 8px;
+            background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; color: #f1f5f9; transition: background 0.2s;
+        }
+        .rec-act:hover { background: rgba(255,255,255,0.12); }
+        .rec-act.del:hover { background: rgba(239,68,68,0.15); color: #ef4444; }
+        .rec-empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 12px; font-style: italic; }
+        .rec-footer { padding: 8px 16px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--border); }
+
+        /* ── ACADEMY ── */
+        .academy { border-radius: 24px; padding: 20px; }
+        .card-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+        .phases-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.15em; color: var(--muted); margin-bottom: 10px; }
+        .phases-row {
+            display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px;
+            scroll-snap-type: x mandatory;
+            -ms-overflow-style: none; scrollbar-width: none;
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, black 5%, black 88%, transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0%, black 5%, black 88%, transparent 100%);
+        }
+        .phases-row::-webkit-scrollbar { display: none; }
+        .phase-card {
+            min-width: 140px; flex-shrink: 0;
+            background: rgba(255,255,255,0.04); padding: 14px;
+            border-radius: 18px; border: 1px solid rgba(255,255,255,0.05);
+            scroll-snap-align: start;
+        }
+        .phase-card.hl { background: var(--yellow); color: #000; border-color: var(--yellow); }
+        .phase-icon { width: 36px; height: 36px; border-radius: 50%; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; }
+        .phase-name { font-size: 11px; font-weight: 700; }
+        .phase-desc { font-size: 10px; margin-top: 4px; opacity: 0.7; line-height: 1.4; font-style: italic; }
+        .facts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+        @media(max-width:380px){ .facts-grid { grid-template-columns: 1fr; } }
+        .fact { background: rgba(15,23,42,0.6); padding: 14px; border-radius: 16px; border: 1px solid var(--border); }
+        .fact h4 { font-size: 11px; font-weight: 700; color: var(--yellow); margin-bottom: 4px; }
+        .fact p { font-size: 11px; color: #cbd5e1; line-height: 1.5; font-style: italic; }
+
+        /* ── MAP ── */
+        .map-card { border-radius: 24px; padding: 20px; }
+        .map-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+        .map-status {
+            font-size: 9px; font-family: monospace; text-transform: uppercase;
+            padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.05);
+            letter-spacing: 0.08em; color: var(--muted);
+        }
+        .map-status.s { color: var(--yellow); }
+        .map-status.f { color: #22c55e; }
+        .map-status.e { color: #ef4444; }
+        #map { height: 280px; width: 100%; border-radius: 14px; z-index: 10; overflow: hidden; }
+        .map-legend { display: flex; gap: 14px; font-size: 11px; margin-top: 10px; flex-wrap: wrap; }
+        .leg { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+        .leg-y { width: 12px; height: 12px; background: rgba(234,179,8,0.3); border: 1px solid var(--yellow); border-radius: 3px; }
+        .leg-b { width: 12px; height: 12px; background: #3b82f6; border: 1px solid #fff; border-radius: 50%; }
+        #totality-note { display: none; margin-top: 10px; padding: 12px 14px; border-radius: 14px; font-size: 12px; line-height: 1.5; border: 1px solid; }
+        #totality-note.in  { background: rgba(234,179,8,0.1); border-color: rgba(234,179,8,0.3); color: #fef08a; }
+        #totality-note.out { background: rgba(148,163,184,0.05); border-color: rgba(148,163,184,0.12); color: #94a3b8; }
+        #totality-note strong { display: block; font-size: 13px; margin-bottom: 2px; }
+        .horizon-note {
+            margin-top: 10px; padding: 12px 14px;
+            background: rgba(234,179,8,0.05); border: 1px solid rgba(234,179,8,0.15);
+            border-radius: 14px; font-size: 11px; color: rgba(254,240,138,0.75); line-height: 1.6;
+        }
+
+        /* ── SCIENCE ── */
+        .sci { background: rgba(59,130,246,0.07); border: 1px solid rgba(59,130,246,0.25); border-radius: 24px; padding: 20px; }
+        .sci-title { color: #93c5fd; font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 0.1em; display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+        .sci-item { display: flex; align-items: flex-start; gap: 10px; font-size: 12px; color: rgba(186,230,253,0.75); line-height: 1.5; font-style: italic; margin-bottom: 12px; }
+        .sci-item:last-child { margin-bottom: 0; }
+        .sci-icon { color: #60a5fa; width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+        /* user marker */
+        .user-dot {
+            width: 12px; height: 12px; background: #3b82f6;
+            border: 2px solid #fff; border-radius: 50%;
+            box-shadow: 0 0 0 4px rgba(59,130,246,0.3);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%  { box-shadow: 0 0 0 0   rgba(59,130,246,0.5); }
+            70% { box-shadow: 0 0 0 8px rgba(59,130,246,0);   }
+            100%{ box-shadow: 0 0 0 0   rgba(59,130,246,0);   }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+        Eclipse <span>Edu</span>
+    </div>
+    <div class="header-btns">
+        <button class="icon-btn" id="locate-btn" aria-label="Centrar mapa en mi posición">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+            </svg>
+        </button>
+        <button id="install-btn" aria-label="Instalar aplicación">Instalar</button>
+    </div>
+</header>
+
+<main>
+
+    <!-- COUNTDOWN -->
+    <section class="glass countdown-card">
+        <p class="cd-label">Cuenta atrás · Gran Eclipse Ibérico</p>
+        <div class="cd-row">
+            <div class="cd-unit"><div class="cd-num" id="days">--</div><div class="cd-lbl">Días</div></div>
+            <div class="cd-unit"><div class="cd-num" id="hours">--</div><div class="cd-lbl">Horas</div></div>
+            <div class="cd-unit"><div class="cd-num" id="mins">--</div><div class="cd-lbl">Mins</div></div>
+            <div class="cd-unit secs"><div class="cd-num" id="secs">--</div><div class="cd-lbl">Seg</div></div>
+        </div>
+    </section>
+
+    <!-- CAMERA -->
+    <section class="cam-section">
+        <div class="cam-header">
+            <h2 class="section-title">
+                <svg class="icon-y" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>
+                </svg>
+                Visor de Captura
+            </h2>
+            <span id="sensor-badge">SENSOR: INACTIVO</span>
+        </div>
+
+        <div class="video-wrapper">
+            <video id="webcam" autoplay playsinline muted></video>
+            <div class="eclipse-filter" id="filter-layer"></div>
+
+            <!-- REC HUD -->
+            <div class="hud-rec" id="rec-hud" role="status" aria-live="polite">
+                <div class="rec-dot"></div>
+                <span class="rec-text">REC</span>
+                <span class="rec-timer-hud" id="rec-timer">00:00</span>
+            </div>
+
+            <!-- GPS HUD -->
+            <div class="hud-gps" aria-label="Coordenadas GPS">
+                LAT: <span class="v" id="lat-val">--</span><br>
+                LON: <span class="v" id="lon-val">--</span>
+            </div>
+
+            <!-- Safety warning -->
+            <div class="safety-banner" id="safety-banner" role="alert">
+                <div class="safety-inner">
+                    <span style="font-size:14px;flex-shrink:0;margin-top:1px">⚠️</span>
+                    <div class="safety-txt">
+                        <strong>Advertencia de Seguridad</strong>
+                        Usa siempre un filtro físico <strong>ISO 12312-2</strong>. Este overlay digital NO protege el sensor ni los ojos.
+                    </div>
+                    <button class="safety-close" id="dismiss-safety" aria-label="Cerrar advertencia">✕</button>
+                </div>
+            </div>
+
+            <!-- Camera error -->
+            <div class="cam-error" id="cam-error">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+                </svg>
+                <p id="cam-error-msg">No se puede acceder a la cámara.<br>Comprueba los permisos del navegador.</p>
+                <button class="retry-btn" id="cam-retry">Reintentar</button>
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="cam-controls">
+            <button class="ctrl-btn" id="toggle-filter" aria-label="Activar/desactivar filtro visual (solo cosmético)" title="Filtro cosmético — no protege el sensor">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 8h20M2 16h20M8 4v16M16 4v16"/>
+                </svg>
+            </button>
+
+            <button class="record-btn" id="record-btn" aria-label="Iniciar grabación" aria-pressed="false">
+                <svg id="rec-icon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="12" r="8"/>
+                </svg>
+            </button>
+
+            <button class="ctrl-btn" id="switch-cam" aria-label="Cambiar cámara frontal/trasera">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+                </svg>
+            </button>
+        </div>
+    </section>
+
+    <!-- RECORDINGS PANEL -->
+    <div class="glass rec-panel">
+        <div class="rec-panel-header" id="rec-toggle" role="button" tabindex="0" aria-expanded="false">
+            <div class="rec-panel-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                </svg>
+                Mis Grabaciones
+                <span class="rec-badge" id="rec-count">0</span>
+            </div>
+            <svg class="rec-chevron" id="rec-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m6 9 6 6 6-6"/>
+            </svg>
+        </div>
+        <div class="rec-list" id="rec-list">
+            <div class="rec-empty" id="rec-empty">Aún no hay grabaciones guardadas.</div>
+        </div>
+        <div class="rec-footer" id="rec-footer"></div>
+    </div>
+
+    <!-- ACADEMY -->
+    <section class="glass academy">
+        <h2 class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+            </svg>
+            Academia del Eclipse
+        </h2>
+
+        <p class="phases-lbl">Línea de Tiempo del Evento</p>
+        <div class="phases-row">
+            <div class="phase-card">
+                <div class="phase-icon" style="border:2px dashed #eab308"></div>
+                <p class="phase-name">C1 · 1er Contacto</p>
+                <p class="phase-desc">La Luna comienza su tránsito frente al disco solar.</p>
+            </div>
+            <div class="phase-card">
+                <div class="phase-icon" style="background:rgba(234,179,8,0.1)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+                    </svg>
+                </div>
+                <p class="phase-name">Perlas de Baily</p>
+                <p class="phase-desc">Últimos rayos solares por los cráteres lunares.</p>
+            </div>
+            <div class="phase-card hl">
+                <div class="phase-icon" style="background:#000;box-shadow:0 0 0 4px rgba(0,0,0,0.3),0 0 0 7px rgba(234,179,8,0.5)"></div>
+                <p class="phase-name">TOTALIDAD</p>
+                <p class="phase-desc">Oscuridad total. La corona solar es visible.</p>
+            </div>
+            <div class="phase-card">
+                <div class="phase-icon" style="border:2px solid rgba(234,179,8,0.4)"></div>
+                <p class="phase-name">C4 · Fin</p>
+                <p class="phase-desc">La Luna abandona completamente el disco solar.</p>
+            </div>
+        </div>
+
+        <div class="facts-grid">
+            <div class="fact"><h4>Corona Solar</h4><p>Atmósfera externa de plasma. Solo visible a simple vista durante la totalidad.</p></div>
+            <div class="fact"><h4>Sombras de Hojas</h4><p>Los huecos entre hojas actúan como cámaras estenopeicas, proyectando crescentes.</p></div>
+            <div class="fact"><h4>Duración</h4><p>La totalidad durará entre 1 y 2 minutos según la latitud del observador.</p></div>
+            <div class="fact"><h4>Temperatura</h4><p>Descenso de hasta 5 °C durante la totalidad, perceptible en pocos minutos.</p></div>
+        </div>
+    </section>
+
+    <!-- MAP -->
+    <section class="glass map-card">
+        <div class="map-hdr">
+            <h2 class="card-title" style="margin:0;padding:0;border:none">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
+                </svg>
+                Mi Posición
+            </h2>
+            <span class="map-status" id="map-status">SIN GPS</span>
+        </div>
+        <div id="map"></div>
+        <div class="map-legend">
+            <div class="leg"><span class="leg-y"></span> Banda de Totalidad</div>
+            <div class="leg"><span class="leg-b"></span> Mi Dispositivo</div>
+        </div>
+        <div id="totality-note"></div>
+        <div class="horizon-note">
+            <strong>Nota técnica:</strong> El eclipse de 2026 es un fenómeno de horizonte. En España el Sol estará entre 2° y 10° de elevación — se requiere horizonte ONO completamente libre de obstáculos.
+        </div>
+    </section>
+
+    <!-- CITIZEN SCIENCE -->
+    <section class="sci">
+        <h2 class="sci-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5h0c-1.4 0-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>
+            </svg>
+            Protocolo de Observación
+        </h2>
+        <div class="sci-item">
+            <svg class="sci-icon" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+            Monitoriza la caída de temperatura (hasta −5 °C) anotando la hora exacta.
+        </div>
+        <div class="sci-item">
+            <svg class="sci-icon" viewBox="0 0 24 24"><path d="M17 8.5a7 7 0 1 0-10.58 6.04L12 22l5.58-7.46A7 7 0 0 0 17 8.5z"/></svg>
+            Observa la desorientación de aves y animales por la falsa noche.
+        </div>
+        <div class="sci-item">
+            <svg class="sci-icon" viewBox="0 0 24 24"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg>
+            Detecta el "viento del eclipse" causado por el gradiente térmico súbito.
+        </div>
+        <div class="sci-item">
+            <svg class="sci-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+            Anota la hora exacta de inicio y fin de la totalidad para contribuir a datos de precisión orbital.
+        </div>
+    </section>
+
+</main>
+
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+const pad = n => String(Math.floor(n)).padStart(2, '0');
+
+// ─── COUNTDOWN ───────────────────────────────────────────────────────────────
+// 12 Aug 2026 19:14 UTC — hora de máximo eclipse sobre la Península
+const ECLIPSE_UTC = Date.UTC(2026, 7, 12, 19, 14, 0);
+
+function tick() {
+    const d = ECLIPSE_UTC - Date.now();
+    if (d <= 0) {
+        ['days','hours','mins','secs'].forEach(id => $(id).textContent = '00');
+        return;
+    }
+    $('days').textContent  = pad(d / 86400000);
+    $('hours').textContent = pad((d % 86400000) / 3600000);
+    $('mins').textContent  = pad((d % 3600000) / 60000);
+    $('secs').textContent  = pad((d % 60000) / 1000);
+}
+tick();
+setInterval(tick, 1000);
+
+// ─── SAFETY BANNER ───────────────────────────────────────────────────────────
+if (sessionStorage.getItem('sfx')) $('safety-banner').classList.add('gone');
+$('dismiss-safety').onclick = () => {
+    $('safety-banner').classList.add('gone');
+    sessionStorage.setItem('sfx', '1');
+};
+
+// ─── CAMERA ──────────────────────────────────────────────────────────────────
+const video = $('webcam');
+let currentStream = null;
+let facingMode = 'environment';
+
+async function startCam(mode) {
+    // Cierre limpio del stream anterior
+    if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+    }
+    $('cam-error').classList.remove('on');
+    video.style.opacity = '0';
+
+    try {
+        const s = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: mode, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            audio: true
+        });
+        currentStream = s;
+        video.srcObject = s;
+        video.style.opacity = '1';
+        $('sensor-badge').textContent = 'SENSOR: ACTIVO';
+        $('sensor-badge').style.color = '#22c55e';
+    } catch (err) {
+        $('cam-error').classList.add('on');
+        $('sensor-badge').textContent = 'SENSOR: ERROR';
+        $('sensor-badge').style.color = '#ef4444';
+        const msgs = {
+            NotAllowedError: 'Permiso denegado. Habilita la cámara en los ajustes del navegador.',
+            NotFoundError:   'No se encontró ninguna cámara en este dispositivo.'
+        };
+        $('cam-error-msg').textContent = msgs[err.name] || 'No se puede acceder a la cámara.';
+    }
+}
+
+$('cam-retry').onclick  = () => startCam(facingMode);
+$('switch-cam').onclick = () => {
+    facingMode = facingMode === 'user' ? 'environment' : 'user';
+    startCam(facingMode);
+};
+$('toggle-filter').onclick = function () {
+    const on = $('filter-layer').classList.toggle('on');
+    this.classList.toggle('on', on);
+    this.setAttribute('aria-pressed', on);
+};
+
+// Liberar cámara al ocultar la pestaña, reanudar al volver
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+    } else if (!document.hidden && !currentStream) {
+        startCam(facingMode);
+    }
+});
+
+// ─── INDEXEDDB — ALMACENAMIENTO LOCAL DE GRABACIONES ─────────────────────────
+// Las grabaciones quedan en el dispositivo y sobreviven a recargas.
+// No se necesita servidor ni descarga manual inmediata.
+
+let _db = null;
+function openDB() {
+    if (_db) return Promise.resolve(_db);
+    return new Promise((res, rej) => {
+        const req = indexedDB.open('EclipseRec', 2);
+        req.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('recs'))
+                db.createObjectStore('recs', { keyPath: 'id' });
+        };
+        req.onsuccess = e => { _db = e.target.result; res(_db); };
+        req.onerror   = () => rej(req.error);
+    });
+}
+
+const dbPut    = async rec => { const db = await openDB(); return new Promise((r,j)=>{ const tx=db.transaction('recs','readwrite'); tx.objectStore('recs').put(rec); tx.oncomplete=r; tx.onerror=()=>j(tx.error); }); };
+const dbGetAll = async ()  => { const db = await openDB(); return new Promise((r,j)=>{ const req=db.transaction('recs','readonly').objectStore('recs').getAll(); req.onsuccess=()=>r(req.result); req.onerror=()=>j(req.error); }); };
+const dbDel    = async id  => { const db = await openDB(); return new Promise((r,j)=>{ const tx=db.transaction('recs','readwrite'); tx.objectStore('recs').delete(id); tx.oncomplete=r; tx.onerror=()=>j(tx.error); }); };
+
+// ─── DETECCIÓN DE MIME TYPE ───────────────────────────────────────────────────
+// Prueba MP4 primero (Safari/iOS), luego WebM con codecs, finalmente sin especificar.
+function bestMime() {
+    const types = [
+        'video/mp4;codecs=avc1',
+        'video/mp4',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm'
+    ];
+    return types.find(t => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+}
+const getExt    = m => m.includes('mp4') ? 'mp4' : 'webm';
+const fmtSize   = b => b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+const fmtDur    = s => pad(s / 60) + ':' + pad(s % 60);
+
+// ─── GRABACIÓN ───────────────────────────────────────────────────────────────
+let mr = null, chunks = [], recording = false, recSecs = 0, recInterval = null;
+
+function triggerDownload(blob, name) {
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = u; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 15000);
+}
+
+$('record-btn').onclick = () => {
+    if (!currentStream) { alert('Activa la cámara primero.'); return; }
+    recording ? stopRec() : startRec();
+};
+
+function startRec() {
+    const mime = bestMime();
+    if (!mime) { alert('Tu navegador no soporta grabación. Usa Chrome o Firefox.'); return; }
+    chunks = []; recSecs = 0;
+
+    try {
+        mr = new MediaRecorder(currentStream, { mimeType: mime });
+    } catch (e) {
+        alert('Error al iniciar grabación: ' + e.message);
+        return;
+    }
+
+    mr.ondataavailable = e => { if (e.data?.size > 0) chunks.push(e.data); };
+
+    mr.onstop = async () => {
+        const usedMime = mr.mimeType || bestMime();
+        const blob = new Blob(chunks, { type: usedMime });
+        const d = new Date();
+        const id = 'rec_' + d.getTime();
+        const name = `ECLIPSE_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.${getExt(usedMime)}`;
+        const rec = {
+            id, blob, name,
+            date: d.toISOString(),
+            duration: recSecs,
+            size: blob.size,
+            lat: $('lat-val').textContent,
+            lon: $('lon-val').textContent
+        };
+        try {
+            await dbPut(rec);  // guardado en el dispositivo
+            renderRecs();
+        } catch (err) {
+            // Fallback: si IndexedDB falla (modo privado muy restrictivo)
+            console.warn('IndexedDB fallo — descarga directa:', err);
+            triggerDownload(blob, name);
+        }
+        chunks = [];
+    };
+
+    mr.start(1000); // un chunk por segundo → más resiliente a cierres inesperados
+    recording = true;
+    $('record-btn').classList.add('on');
+    $('record-btn').setAttribute('aria-label', 'Detener grabación');
+    $('record-btn').setAttribute('aria-pressed', 'true');
+    $('rec-icon').innerHTML = '<rect x="4" y="4" width="16" height="16" rx="2"/>';
+    $('rec-hud').classList.add('on');
+    recInterval = setInterval(() => { recSecs++; $('rec-timer').textContent = fmtDur(recSecs); }, 1000);
+}
+
+function stopRec() {
+    if (mr?.state !== 'inactive') mr.stop();
+    recording = false;
+    clearInterval(recInterval);
+    $('record-btn').classList.remove('on');
+    $('record-btn').setAttribute('aria-label', 'Iniciar grabación');
+    $('record-btn').setAttribute('aria-pressed', 'false');
+    $('rec-icon').innerHTML = '<circle cx="12" cy="12" r="8"/>';
+    $('rec-hud').classList.remove('on');
+    $('rec-timer').textContent = '00:00';
+}
+
+// ─── PANEL DE GRABACIONES ────────────────────────────────────────────────────
+async function renderRecs() {
+    let recs = [];
+    try { recs = await dbGetAll(); } catch (e) { console.error(e); }
+
+    $('rec-count').textContent = recs.length;
+    $('rec-empty').style.display = recs.length ? 'none' : 'block';
+    $('rec-list').querySelectorAll('.rec-item').forEach(el => el.remove());
+
+    const totalSize = recs.reduce((a, r) => a + (r.size || 0), 0);
+    $('rec-footer').textContent = recs.length
+        ? `${recs.length} archivo${recs.length > 1 ? 's' : ''} · ${fmtSize(totalSize)} guardados en el dispositivo`
+        : '';
+
+    recs.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(rec => {
+        const el = document.createElement('div');
+        el.className = 'rec-item';
+        const dateStr = new Date(rec.date).toLocaleString('es-ES', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+        el.innerHTML = `
+            <div class="rec-thumb">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                </svg>
+            </div>
+            <div class="rec-info">
+                <div class="rec-name">${rec.name}</div>
+                <div class="rec-meta">${dateStr} · ${fmtDur(rec.duration)} · ${fmtSize(rec.size)}</div>
+            </div>
+            <div class="rec-actions">
+                <button class="rec-act dl" aria-label="Descargar ${rec.name}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                </button>
+                <button class="rec-act del" aria-label="Eliminar ${rec.name}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                    </svg>
+                </button>
+            </div>`;
+
+        el.querySelector('.dl').onclick = async () => {
+            const all = await dbGetAll();
+            const r = all.find(x => x.id === rec.id);
+            if (r) triggerDownload(r.blob, r.name);
+        };
+        el.querySelector('.del').onclick = async () => {
+            if (!confirm(`¿Eliminar "${rec.name}"?\nEsta acción no se puede deshacer.`)) return;
+            await dbDel(rec.id);
+            renderRecs();
+        };
+
+        $('rec-list').appendChild(el);
+    });
+
+    // Abrir automáticamente si hay grabaciones
+    if (recs.length && !$('rec-list').classList.contains('open')) toggleRecs();
+}
+
+function toggleRecs() {
+    const open = $('rec-list').classList.toggle('open');
+    $('rec-chevron').classList.toggle('open', open);
+    $('rec-toggle').setAttribute('aria-expanded', open);
+}
+$('rec-toggle').onclick   = toggleRecs;
+$('rec-toggle').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRecs(); } };
+
+// ─── MAPA (lazy — solo cuando entra en viewport) ──────────────────────────────
+let map = null, userMarker = null;
+const BN = [[45.2,-13],[44.5,-9.5],[43.2,-5.5],[42.1,-2],[40.8,3.2]];
+const BS = [[42.5,-13],[41.8,-9.5],[40.4,-5.5],[39.2,-2],[37.9,3.2]];
+
+function initMap() {
+    map = L.map('map', { zoomControl: true, scrollWheelZoom: false, attributionControl: false })
+           .setView([40.41, -3.70], 5);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd', maxZoom: 14
+    }).addTo(map);
+    L.polygon([...BN, ...[...BS].reverse()], {
+        color: '#eab308', fillColor: '#eab308',
+        fillOpacity: 0.12, weight: 1.5, dashArray: '6,4'
+    }).addTo(map);
+}
+
+function isInBand(lat, lon) {
+    if (lon < -13 || lon > 3.2) return false;
+    const t = (lon + 13) / 16.2;
+    const nLat = 45.2 + (40.8 - 45.2) * t;
+    const sLat = 42.5 + (37.9 - 42.5) * t;
+    return lat >= sLat && lat <= nLat;
+}
+
+function updateTotalityNote(lat, lon) {
+    const el = $('totality-note');
+    el.style.display = 'block';
+    if (lon < -13 || lon > 3.2) {
+        el.className = 'out';
+        el.innerHTML = '<strong>📍 Fuera del corredor de totalidad</strong>Desde tu ubicación verás un eclipse parcial. Desplázate a la banda marcada para la experiencia completa.';
+        return;
+    }
+    if (isInBand(lat, lon)) {
+        el.className = 'in';
+        el.innerHTML = '<strong>🌑 ¡Estás dentro de la banda de totalidad!</strong>Tu ubicación actual recibirá el eclipse total. No necesitas desplazarte.';
+    } else {
+        const t = (lon + 13) / 16.2;
+        const nLat = 45.2 + (40.8 - 45.2) * t;
+        const sLat = 42.5 + (37.9 - 42.5) * t;
+        const km = Math.round(Math.min(Math.abs(lat - nLat), Math.abs(lat - sLat)) * 111);
+        const dir = lat > nLat ? 'sur' : 'norte';
+        el.className = 'out';
+        el.innerHTML = `<strong>↔ A ~${km} km de la banda central</strong>Desplázate hacia el ${dir} aproximadamente ${km} km para estar dentro de la totalidad.`;
+    }
+}
+
+function requestGPS() {
+    const st = $('map-status');
+    if (!navigator.geolocation) {
+        st.textContent = 'GPS NO DISPONIBLE'; st.className = 'map-status e'; return;
+    }
+    st.textContent = 'GPS: BUSCANDO...'; st.className = 'map-status s';
+    navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude: la, longitude: lo } = pos.coords;
+        $('lat-val').textContent = la.toFixed(4);
+        $('lon-val').textContent = lo.toFixed(4);
+        const icon = L.divIcon({ className: '', html: '<div class="user-dot"></div>', iconSize: [12,12], iconAnchor: [6,6] });
+        if (!userMarker) userMarker = L.marker([la,lo], { icon }).addTo(map);
+        else             userMarker.setLatLng([la,lo]);
+        map.setView([la,lo], 7);
+        st.textContent = 'GPS: FIJO'; st.className = 'map-status f';
+        updateTotalityNote(la, lo);
+    }, () => {
+        st.textContent = 'GPS: ERROR'; st.className = 'map-status e';
+    }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+$('locate-btn').onclick = requestGPS;
+
+// Lazy init del mapa
+const mapObs = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting && !map) { initMap(); mapObs.disconnect(); }
+}, { threshold: 0.1 });
+mapObs.observe($('map'));
+
+// ─── PWA INSTALL ─────────────────────────────────────────────────────────────
+let deferredPWA = null;
+window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPWA = e;
+    $('install-btn').style.display = 'block';
+});
+$('install-btn').onclick = async () => {
+    if (!deferredPWA) return;
+    deferredPWA.prompt();
+    const { outcome } = await deferredPWA.userChoice;
+    deferredPWA = null;
+    if (outcome === 'accepted') $('install-btn').style.display = 'none';
+};
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+    startCam(facingMode);
+    renderRecs();
+});
+</script>
+
+</body>
+</html>
